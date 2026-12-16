@@ -1,7 +1,9 @@
 # ⚒️ semforge
 
-**A certified sampler of logical reasoning problems: synthetic training and evaluation data for language
-models, with proof structure checked rather than assumed. Also audits existing reasoning datasets.**
+**Controllable generation and auditing of formal reasoning problems.** Ask for the reasoning a problem must
+require (how many inference steps every proof makes, which rules, which proof shape) and get
+synthetic training and evaluation data for language models whose structure is certified, not assumed. The same
+measures audit existing logical reasoning benchmarks (ProofWriter, FLD×2, ZebraLogic, FOLIO, PlanBench, ...).
 
 Paper: [Certify What You Plant: Shortcut-Free Proof Depth in Logical Reasoning Data](https://arxiv.org/abs/2611.33303) (arXiv:2611.33303).
 
@@ -140,6 +142,20 @@ some are as deep as they claim and others much less.
 semforge measures what a problem *requires*, and builds problems where what is planted is required. The
 construction algorithm, *ProofPlant*, avoids shortcuts using an atlas of shortcut patterns proved once per
 logic, and certifies every output in full.
+
+## How it relates to other generators and audits
+
+- **Synthetic logical reasoning data** (RuleTaker/ProofWriter, FLD×2, ZebraLogic-style puzzles, LogicNLI and
+  similar): these state difficulty by the proof they planted or by problem size. semforge certifies what every proof requires
+  (mandatory steps, depth, rule use), so a requested depth cannot be bypassed by a shortcut.
+- **Dataset audits and data quality**: the same measures apply to existing datasets, at the premise level
+  (any dataset with an entailment oracle) or the proof level (relative to a logic's rules); the paper reports
+  which benchmarks are as deep as they claim.
+- **Controllable generation**: a request names certified properties (label, mandatory steps, required rules,
+  proof shape, distractors), and every output is checked against it.
+- **In development, not in this release**: quotas over certified properties, and the same sampling over other verified formalisms (OWL 2
+  RL ontologies, PDDL planning with Fast Downward), sampling efficiency in verified problems per CPU second, and
+  comparisons with mixture, tuned and external generators (IPC instance generators, ontology-based generators).
 
 ## What the guarantees cover
 
