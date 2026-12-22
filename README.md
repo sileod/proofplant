@@ -1,4 +1,4 @@
-# ⚒️ proofplant: a logical reasoning data generator with verified proofs
+# 🌱 proofplant: a controllable logical reasoning data generator with certified depth
 
 [![arXiv](https://img.shields.io/badge/arXiv-2611.33303-b31b1b.svg)](https://arxiv.org/abs/2611.33303)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/sileod/proofplant/blob/main/LICENSE)
@@ -11,12 +11,14 @@ get English problems, solver-checked labels, and a proof certificate that anyone
   ordering, arithmetic, planning, zebra puzzles, state tracking, description logic and more.
 - **Difficulty you can trust**: with `mandatory_steps=4`, *every* proof of the answer makes those four steps. No
   shortcut skips them.
-- **Exact labels** (entailment, contradiction, neutral) for training sets, evaluation, or as a verifiable reward in
-  reinforcement learning (RLVR).
+- **Controllable generation**: choose the logic, depth, rules, label and distractors today. Steering whole datasets towards
+  soft, combined preferences is in development and will come in a later release.
+- **Exact labels** (entailment, contradiction, neutral), for pretraining and fine-tuning (SFT) data, as verifiable rewards in
+  reinforcement learning (RLVR), or for evaluation.
 - **Audits**: measure how much reasoning an existing problem really asks for, and whether a shortcut avoids it.
 
 ```bash
-pip install git+https://github.com/sileod/proofplant
+pip install proofplant
 ```
 
 Paper: [Certify What You Plant: Shortcut-Free Proof Depth in Logical Reasoning Data](https://arxiv.org/abs/2611.33303).
