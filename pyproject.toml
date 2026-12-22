@@ -1,22 +1,39 @@
 [project]
-name = "semforge"
-version = "0.1.0"
+name = "proofplant"
+version = "0.2.0"
 readme = "README.md"
 license = {text = "Apache-2.0"}
-description = "A certified sampler of logical reasoning problems: synthetic data with checked proof structure"
-keywords = ["synthetic data", "data generation", "sampler", "logical reasoning", "natural language inference",
-            "proof", "theorem proving", "LLM training", "reasoning benchmark", "dataset audit", "z3"]
+authors = [{name = "Baptiste Juran"}, {name = "Dimitri Kachler"}, {name = "Damien Sileo"}]
+classifiers = ["Development Status :: 4 - Beta", "Intended Audience :: Science/Research",
+               "License :: OSI Approved :: Apache Software License", "Programming Language :: Python :: 3",
+               "Topic :: Scientific/Engineering :: Artificial Intelligence"]
+description = "Logical reasoning data generator for LLMs: synthetic problems with verified proofs and controlled difficulty, and audits of reasoning benchmarks"
+keywords = ["logical reasoning", "synthetic data", "data generator", "procedural generation", "LLM", "reasoning benchmark",
+            "logic puzzles", "natural language inference", "first-order logic", "modal logic", "theorem proving", "proof",
+            "RLVR", "verifiable rewards", "dataset audit", "z3"]
 requires-python = ">=3.10"
 dependencies = ["z3-solver"]
 
+[project.urls]
+Homepage = "https://github.com/sileod/proofplant"
+Paper = "https://arxiv.org/abs/2611.33303"
+
 [project.optional-dependencies]
-bench = ["scikit-learn", "numpy", "sympy"]
-linear = ["sympy"]
-test = ["pytest", "sympy", "numpy"]
-audit = ["datasets"]                  # FLD×2 / ZebraLogic adapters (Hub data)
-transfer = ["datasets", "tasknet"]    # semforge.pipeline.transfer (torch, transformers via tasknet)
-train = ["torch", "transformers", "peft", "datasets", "numpy", "scipy"]  # experiments/ training runs
-llm = ["litlm"]                       # LLM error analysis through hosted models
+test = ["pytest"]
 
 [tool.setuptools.packages.find]
-include = ["semforge*"]
+include = ["proofplant*", "semforge*"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+# a narrow gate on bug classes, run in CI on proofplant/ and tests/
+select = ["F821", "F822", "F823", "F811", "F401", "F841", "B018", "F601", "SIM115"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]  # re-exports
+"proofplant/construct/packs/propositional.py" = ["F401"]  # negate is re-exported
+
+[tool.pytest.ini_options]
+markers = ["slow: CPU-intensive checks excluded by the quick test run"]

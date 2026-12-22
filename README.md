@@ -1,26 +1,37 @@
-# ⚒️ semforge
+# ⚒️ proofplant: a logical reasoning data generator with verified proofs
 
-**Controllable generation and auditing of formal reasoning problems.** Ask for the reasoning a problem must
-require (how many inference steps every proof makes, which rules, which proof shape) and get
-synthetic training and evaluation data for language models whose structure is certified, not assumed. The same
-measures audit existing logical reasoning benchmarks (ProofWriter, FLD×2, ZebraLogic, FOLIO, PlanBench, ...).
+[![arXiv](https://img.shields.io/badge/arXiv-2611.33303-b31b1b.svg)](https://arxiv.org/abs/2611.33303)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-Paper: [Certify What You Plant: Shortcut-Free Proof Depth in Logical Reasoning Data](https://arxiv.org/abs/2611.33303) (arXiv:2611.33303).
+**proofplant is a Python library that generates synthetic logical reasoning problems for language models, and audits
+existing reasoning benchmarks.** You choose the logic, the number of inference steps and the rules to exercise. You
+get English problems, solver-checked labels, and a proof certificate that anyone can re-check.
 
-Ask for problems whose every proof makes exactly *k* inference steps you choose, in one of 15 logics, and
-get English text plus a certificate that an independent checker verifies. Or audit an existing dataset:
-how many of its claimed reasoning steps are actually needed.
+- **Procedural generation in 23 logics**: propositional and first-order logic, syllogisms, modal logic, kinship,
+  ordering, arithmetic, planning, zebra puzzles, state tracking, description logic and more.
+- **Difficulty you can trust**: with `mandatory_steps=4`, *every* proof of the answer makes those four steps. No
+  shortcut skips them.
+- **Exact labels** (entailment, contradiction, neutral) for training sets, evaluation, or as a verifiable reward in
+  reinforcement learning (RLVR).
+- **Audits**: measure how much reasoning an existing problem really asks for, and whether a shortcut avoids it.
 
 ```bash
-pip install git+https://github.com/sileod/semforge     # needs only z3-solver
+pip install git+https://github.com/sileod/proofplant
 ```
+
+Paper: [Certify What You Plant: Shortcut-Free Proof Depth in Logical Reasoning Data](https://arxiv.org/abs/2611.33303).
+This project was called `semforge` until December 2026. `import semforge` still works, with a warning.
+
+[Quickstart](#quickstart) · [Logics](#logics) · [Audit a dataset](#audit-a-reasoning-dataset) ·
+[Other generators](#how-is-it-different-from-other-reasoning-data-generators) · [Guarantees](#what-the-guarantees-cover) ·
+[Citation](#citation)
 
 ## Quickstart
 
 ```python
-import semforge as sf
+import proofplant as pp
 
-p = sf.generate("propositional", mandatory_steps=2, label="entailment", seed=3, distractors=0)
+p = pp.generate("propositional", mandatory_steps=2, label="entailment", seed=3, distractors=0)
 print(p.text)
 print(p.mandatory_rules, p.proofs)
 print(p.verify())        # [] = every claim re-checked by the independent checker
@@ -38,57 +49,71 @@ Label: entailment
 
 Every proof of the hypothesis must make both of those steps: none can be skipped by another route. That is
 what `mandatory_steps` guarantees, relative to the logic's inference rules.
+For a neutral problem, `mandatory_steps`, `proofs` and `depth` describe the problem with its withheld premises
+restored (`p.scope == "counterfactual"`), and `p.proofs_exact` is False when proof enumeration hit its cap
+(`proofs` is then a lower bound); `to_dict()` carries both fields.
 
 To make sure problems exercise particular rules, pass `require_rules`: every problem then has a
-mandatory step of one of them, so no proof avoids it (`sf.rules("modal")` lists a logic's rules):
+mandatory step of one of them, so no proof avoids it (`pp.rules("modal")` lists a logic's rules):
 
 ```python
 modal = {"necessity_elimination", "necessity_refutation", "impossibility_elimination", "possibility_introduction"}
-p = sf.generate("modal", mandatory_steps=3, require_rules=modal)   # needs modal reasoning, certified
+p = pp.generate("modal", mandatory_steps=3, require_rules=modal)   # needs modal reasoning, certified
 ```
+
+### Generate a dataset
 
 A dataset is the same call with `n`. Leave `label` out to mix entailment, contradiction and neutral:
 
 ```python
 import json
-problems = sf.generate("monadic", mandatory_steps=4, n=1000, seed=0)
+problems = pp.generate("monadic", mandatory_steps=4, n=1000, seed=0)
 with open("monadic.jsonl", "w") as f:
     for i, p in enumerate(problems):
         f.write(json.dumps({"id": i, **p.to_dict()}) + "\n")
 ```
 
-Anyone can then re-check every certificate without trusting the generator:
+Every certificate can be re-checked on its own terms, without trusting the generator's code:
 
 ```bash
-python -m semforge.certcheck monadic.jsonl       # -> 0 certificate(s) failed
+python -m proofplant.certcheck monadic.jsonl       # -> 0 certificate(s) failed
 ```
+
+The CLI verifies the certificate's internal consistency against what the certificate itself carries: each
+proof step, the claimed mandatory steps and premises, and the label queries evaluated over the certificate's
+own countermodels — sharing no code with `proofplant.construct`. What it does not re-derive is the bind to
+the stated problem (that the premises, rules and background mean what the pack says they mean); that check
+needs the pack itself, via `proofplant.construct.queries.check_bound(cert, pack)`.
 
 ## Logics
 
-`sf.LOGICS` lists them. One generated example each, two mandatory steps, no distractors (seed 3):
+`pp.LOGICS` lists all 23. Some generated examples, with two mandatory steps and no distractors (seed 3):
 
 | logic | example (premises / hypothesis, all entailed) | mandatory steps |
 |---|---|---|
 | `propositional` | Tara drinks tea. If Emma is happy, then Priya plays chess. If Tara drinks tea, then Priya does not play chess. ⟹ *Emma is not happy.* | modus ponens, modus tollens |
-| `monadic` (first-order, one-place predicates) | All felpuses are lorpuses. Either Bea is a rompus or every belpus is a felpus. Bea is not a rompus. ⟹ *All belpuses are lorpuses.* | syllogism, disjunctive syllogism |
+| `monadic` (first-order, one-place predicates) | All felpuses are lorpuses. Either every belpus is a felpus or Bea is a rompus, or both. Bea is not a rompus. ⟹ *All belpuses are lorpuses.* | syllogism, disjunctive syllogism |
 | `modal` (K; also `modal_s4`, `modal_nested`, `modal_hybrid`) | Both in every situation reachable from Quarry, the archive is sealed and in Calder, the bell rings. Dunmore is reachable from Quarry. ⟹ *In Dunmore, the archive is sealed.* | ∧-elimination, □-elimination |
-| `order` | (transitivity, irreflexivity) Both Quin is taller than Mo and Cy is taller than Eli. Ada is shorter than Mo. ⟹ *Quin is taller than Ada.* | ∧-elimination, chain |
-| `arithmetic` | Lea scored 6. Dee's score is 7. Zed scored 1 more than Dee. ⟹ *Zed scored 2 more than Lea.* | chain, difference |
-| `kinship` | (rules for parents, siblings, ancestors...) facts about a family ⟹ *Tom is an aunt or uncle of Xia.* | sibling, uncle |
+| `order` | (transitivity, asymmetry) Sol is not taller than Tam. Either Pia is taller than Rue or Tam is shorter than Sol, or both. ⟹ *Rue is not taller than Pia.* | disjunctive syllogism, asymmetry |
+| `arithmetic` | Bea has a higher score than Tia. Gus's score is 1 higher than Bea's. ⟹ *Gus has a higher score than Tia.* | gap, transitivity |
+| `kinship` | (rules for parents, siblings, ancestors...) facts about a family ⟹ *Ben is not a grandparent of Suki.* | asymmetry, contrapositive |
 | `planning` | a robot, rooms, doors and a sequence of moves ⟹ *At step 4, the robot is in the garden.* | blocked move ×2 |
-| `grid` (zebra puzzles) | five houses, people, colours and clues ⟹ *David is not in the fourth house.* | category, distance |
-| `csp` | Either Alice's house is purple or Mateo's house is white. Mateo and Lena live in houses of different colours. Alice does not live in the purple house. ⟹ *Lena's house is not white.* | disjunctive syllogism, inequality |
+| `grid` (zebra puzzles) | five houses, people, colours and clues ⟹ *The person in the red house is in the first house.* | left-of bound, only place left |
+| `csp` | Either Mateo's house is white or Alice lives in the purple house, or both. Mateo and Lena live in houses of different colours. Alice does not live in the purple house. ⟹ *Lena does not live in the white house.* | disjunctive syllogism, inequality |
+| `intervals` | The screening ends just as the banquet begins. The banquet ends before the concert begins. ⟹ *The concert does not end before the screening begins.* | meets-before, asymmetry |
+| `description` (description logic) | Whenever someone knows a person who helps a third person, the first chases the third. Whenever someone feeds a person who visits a third person, the first knows the third. Otto visits Fred. Fred helps Sally. Stella feeds Otto. ⟹ *Stella chases Sally.* | chain ×2 |
 
-Also `monadic_syllogistic` (instantiations and syllogisms only) and `boxes` (state tracking). Most logics
-produce a problem in well under a second; `grid` and `boxes` take seconds to a minute, and `arithmetic`
-goes up to about 5 mandatory steps.
+Also `monadic_syllogistic` (instantiations and syllogisms only), `boxes` and `swaps` (state tracking), `propositional_iff`,
+`description_eq`, `organization`, `relations` and `subtyping`. Most logics
+produce a problem in about a second; `grid`, `boxes`, `propositional_iff` and the nested modal logics take seconds to a
+minute, and `arithmetic` goes up to about 5 mandatory steps.
 
-## Audit a dataset
+## Audit a reasoning dataset
 
 Two levels, with different requirements.
 
 **Premise level: no calculus, any dataset.** Give the premises and an entailment oracle (anything that says
-whether a subset of premises still yields the label, e.g. a z3 call on the dataset's formulas). semforge
+whether a subset of premises still yields the label, e.g. a z3 call on the dataset's formulas). proofplant
 enumerates the minimal premise sets:
 
 ```python
@@ -100,7 +125,7 @@ def entails(subset):
     s = z3.Solver(); s.add(*subset, z3.Not(c))
     return s.check() == z3.unsat
 
-sf.audit_premises(premises, entails)
+pp.audit_premises(premises, entails)
 # {'supports': 3, 'min_support': 1, 'indispensable': [], 'never_needed': 0.0, ...}
 ```
 
@@ -111,27 +136,26 @@ all of them.
 
 ```python
 premises = ["a", ("->", "a", "b"), ("->", "b", "c"), ("->", "c", "d"), ("->", "d", "e"), ("->", "e", "f")]
-sf.analyze("propositional", premises, "f")
+pp.analyze("propositional", premises, "f")
 # {'derivable': 'entailment', 'proofs': 42, 'mandatory_steps': 0, 'depth': 3, ...}
 ```
 
 To check an advertised operator, name its rules: `families={"disjunction": {"disjunctive_syllogism",
 "constructive_dilemma"}}` adds whether every proof needs one of them, even when no single step is
-mandatory. Over a dataset, `sf.summarize` aggregates the per-problem results (and, given the dataset's
+mandatory. Over a dataset, `pp.summarize` aggregates the per-problem results (and, given the dataset's
 labels, how often they disagree with the derived label):
 
 ```python
-results = [sf.analyze("propositional", p, h, families=fams) for p, h in problems]
-sf.summarize(results, labels=gold)
+results = [pp.analyze("propositional", p, h, families=fams) for p, h in problems]
+pp.summarize(results, labels=gold)
 # {'derivable': ..., 'mandatory_steps': ..., 'no_mandatory_step': ..., 'rule_in_every_proof': {...},
 #  'family_in_every_proof': {'disjunction': 0.64}, 'label_disagreement': ...}
 ```
 
-`benchmarks/` holds the full audits of ProofWriter, FLD×2, ZebraLogic, PlanBench, FOLIO, ProverQA,
-LogicGraph and a state-tracking dataset; `bash scripts/reproduce_audits.sh quick` reruns them at small
-sizes.
+Our audits of ProofWriter, FLD×2, ZebraLogic, PlanBench, FOLIO, ProverQA and LogicGraph, and the training experiments of
+the paper, are in the [v0.1.0 tag](https://github.com/sileod/proofplant/tree/v0.1.0).
 
-## Why semforge?
+## Why proofplant?
 
 Logic datasets usually state how hard a problem is by the length of the proof they planted: "this problem
 takes 5 steps". But a planted proof is only one proof. The audit above is a 5-step chain *a, a→b, …, e→f ⊢
@@ -139,23 +163,23 @@ f*: allow the rule that chains two implications, and it has 42 minimal proofs, n
 needed by all of them. A model can solve it without making any particular step. Across published datasets,
 some are as deep as they claim and others much less.
 
-semforge measures what a problem *requires*, and builds problems where what is planted is required. The
-construction algorithm, *ProofPlant*, avoids shortcuts using an atlas of shortcut patterns proved once per
+proofplant measures what a problem *requires*, and builds problems where what is planted is required. Its
+atlas-guided backward construction algorithm avoids shortcuts using an atlas of shortcut patterns proved once per
 logic, and certifies every output in full.
 
-## How it relates to other generators and audits
+## How is it different from other reasoning data generators?
 
-- **Synthetic logical reasoning data** (RuleTaker/ProofWriter, FLD×2, ZebraLogic-style puzzles, LogicNLI and
-  similar): these state difficulty by the proof they planted or by problem size. semforge certifies what every proof requires
-  (mandatory steps, depth, rule use), so a requested depth cannot be bypassed by a shortcut.
-- **Dataset audits and data quality**: the same measures apply to existing datasets, at the premise level
-  (any dataset with an entailment oracle) or the proof level (relative to a logic's rules); the paper reports
-  which benchmarks are as deep as they claim.
-- **Controllable generation**: a request names certified properties (label, mandatory steps, required rules,
-  proof shape, distractors), and every output is checked against it.
-- **In development, not in this release**: quotas over certified properties, and the same sampling over other verified formalisms (OWL 2
-  RL ontologies, PDDL planning with Fast Downward), sampling efficiency in verified problems per CPU second, and
-  comparisons with mixture, tuned and external generators (IPC instance generators, ontology-based generators).
+- **[ProofWriter](https://arxiv.org/abs/2012.13048), [FLD](https://github.com/hitachi-nlp/FLD) and similar deduction
+  datasets** state difficulty by a proof they planted or found. proofplant checks what *every* proof needs, so the depth
+  you ask for cannot be bypassed.
+- **[Reasoning Gym](https://github.com/open-thought/reasoning-gym), [SynLogic](https://github.com/MiniMax-AI/SynLogic)
+  and [reasoning-core](https://github.com/sileod/reasoning-core)** cover many tasks and check the answer. proofplant
+  covers fewer kinds of problems, and also checks the reasoning the answer requires.
+- **[ZebraLogic](https://arxiv.org/abs/2502.01100)-style puzzles** measure difficulty by puzzle size and solver conflicts. The `grid` logic counts the
+  deductions a question needs.
+
+Use proofplant when you need to control *which* reasoning a problem requires: depth generalization splits, rule-specific
+training data, or benchmarks without shortcuts.
 
 ## What the guarantees cover
 
@@ -164,35 +188,29 @@ logic, and certifies every output in full.
   universe of formulas; calculi are ground and forward (no hypothetical steps). Adding rules can only make
   steps avoidable, never required, so a step found avoidable stays avoidable under any richer calculus.
 - **Certificates** hold the proof, the mandatory steps and premises, the label as SMT queries and finite
-  countermodels for neutral labels; `semforge/certcheck.py` shares no code with the generator.
+  countermodels for neutral labels; `proofplant/certcheck.py` shares no code with the generator.
 - **Difficulty for models** is measured, never certified.
 
 ## Going further
 
 - **Finer targets** (proof shapes, several proofs, distractor types, deliberately bypassable steps):
-  `semforge.construct.target.Target` and `semforge.construct.synth.Synthesizer`, which `sf.generate` wraps.
+  `proofplant.construct.target.Target` and `proofplant.construct.synth.Synthesizer`, which `pp.generate` wraps.
 - **Your own logic**: a signature (symbols with z3 semantics and English templates) plus rules, about 50
-  lines. Start from `semforge/construct/packs/order.py` (small) or `packs/grid.py` (background facts), and
-  validate it with `python -m semforge.construct.check <name>`: every rule is proved sound by z3.
-- **Training data mixtures** and the paper's experiments: `experiments/`, and
-  [docs/reproduce.md](docs/reproduce.md).
-
+  lines. Start from `proofplant/construct/packs/order.py` (small) or `packs/grid.py` (background facts), and
+  validate it with `python -m proofplant.construct.check <name>`: every rule is proved sound by z3.
 ```
-semforge/api.py         generate, analyze, summarize, audit_premises, rules
-semforge/construct/     logics (packs/), calculus and analysis, construction (ProofPlant), shortcut atlas
-semforge/certcheck.py   independent certificate checker
-semforge/audit.py       premise-level audits of datasets
-semforge/domains/       dataset adapters (FLD×2, ZebraLogic, FOLIO, constructed data)
-benchmarks/             dataset audits and construction benchmarks
-experiments/            training experiments of the paper
+proofplant/api.py         generate, analyze, summarize, audit_premises, rules
+proofplant/construct/     logics (packs/), calculus and analysis, atlas-guided backward construction, shortcut atlas
+proofplant/certcheck.py   independent certificate checker
+proofplant/core/          premise-level audits (minimal sufficient premise sets) and shared machinery
 ```
 
-Development: `pip install -e '.[test]' && python -m pytest -q tests` (a few minutes).
+Development: `pip install -e '.[test]' && python -m pytest -q -m "not slow" tests` (about a minute).
 
 ## Citation
 
-semforge accompanies *Certify What You Plant: Shortcut-Free Proof Depth in Logical Reasoning Data*
-([arXiv:2611.33303](https://arxiv.org/abs/2611.33303)). Version 0.1.0 is a research release: `generate`, `analyze`, `summarize`, `audit_premises` and the
+proofplant accompanies *Certify What You Plant: Shortcut-Free Proof Depth in Logical Reasoning Data*
+([arXiv:2611.33303](https://arxiv.org/abs/2611.33303)). Version 0.2.0 is a research release: `generate`, `analyze`, `summarize`, `audit_premises` and the
 certificate format are stable, internals may change.
 
 ```bibtex

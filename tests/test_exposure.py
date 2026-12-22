@@ -10,18 +10,18 @@ property it establishes).
 import copy
 import random
 
-from semforge.certcheck import check
-from semforge.construct.atlas import atlas_for
-from semforge.construct.packs import propositional
-from semforge.construct.synth import Synthesizer, export_certificate
-from semforge.construct.target import Target
+from proofplant.certcheck import check
+from proofplant.construct.atlas import atlas_for
+from proofplant.construct.packs import propositional
+from proofplant.construct.synth import Synthesizer, export_certificate
+from proofplant.construct.target import Target
 
 PACK = propositional.PACK
 
 
 def realize_exposed(rng, k):
     """A certified instance with exactly k exposed applications, via a nogood-seeded plan."""
-    from semforge.construct.atlas import rules_of, size
+    from proofplant.construct.atlas import rules_of, size
     syn = Synthesizer(PACK, attempts=60)
     for _ in range(10):
         small = [q for q in atlas_for(PACK).nogoods if size(q) <= k]
@@ -41,8 +41,8 @@ def test_exposure_is_certified_exactly():
     mandatory_of_planned = [("step", *inst.planned[i]) for i in range(len(inst.planned))
                            if i not in {j for j, _ in inst.bypassed}]
     for sid in [("step", *inst.planned[i]) for i, _ in inst.bypassed]:
-        assert sid not in a.mandatory_steps
-    assert all(p in a.mandatory_steps for p in mandatory_of_planned)
+        assert not a.is_mandatory(sid)
+    assert all(a.is_mandatory(p) for p in mandatory_of_planned)  # parents in any order (unordered "or")
 
 
 def test_exposure_certificate_checks_and_rejects_false_claims():
@@ -59,10 +59,18 @@ def test_exposure_certificate_checks_and_rejects_false_claims():
     duplicated["bypassed"].append(copy.deepcopy(cert["bypassed"][0]))  # same step claimed bypassed twice
     assert any("distinct steps" in e for e in check(duplicated))
 
+    as_bool = copy.deepcopy(cert)
+    as_bool["bypassed"][0]["step"] = True  # a bool is not a step index (True == 1 in Python)
+    assert any("distinct steps" in e for e in check(as_bool))
+
     swapped = copy.deepcopy(cert)
     mandatory = [n for n in range(len(cert["planned"])) if n not in {b["step"] for b in cert["bypassed"]}]
-    swapped["bypassed"] = [{"step": mandatory[0], "proof": cert["bypassed"][0]["proof"]}]
-    assert check(swapped), "a mandatory step must not pass as bypassed"
+    swapped["bypassed"].append({"step": mandatory[0], "proof": cert["bypassed"][0]["proof"]})
+    assert any("every proof makes it" in e for e in check(swapped)), "a mandatory step must not pass as bypassed"
+
+    orphan = copy.deepcopy(cert)
+    del orphan["planned"]  # a bypass claim without the derivation it refers to
+    assert any("needs the planned derivation" in e for e in check(orphan))
 
 
 def test_exposed_zero_rows_carry_no_exposure_fields():

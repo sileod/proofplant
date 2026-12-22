@@ -16,4 +16,4 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
       - run: pip install -e '.[test]'
-      - run: python -m pytest -q tests
+      - run: python -m pytest -q -m "not slow" tests

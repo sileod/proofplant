@@ -1,21 +1,57 @@
-"""semforge: generate and audit logical reasoning data with certified proof structure.
+"""Deprecated compatibility shim aliasing `semforge` (and `semforge.*`) to `proofplant`."""
+from __future__ import annotations
 
-  generate, analyze, summarize, audit_premises, rules, LOGICS, Problem   the public API (semforge.api)
+import importlib
+import importlib.abc
+import importlib.machinery
+import importlib.util
+import sys
+import warnings
 
-  core      domain-independent machinery: premise lattices (MARCO), provenance chase, dependency patterns
-            and the edits that diversify them, certified variation, reasoner ladders, generation stats
-  domains   the Domain contract and its implementations (logic, csp, zebralogic, fld)
-  tasks     answer-producing problems (proofs, plans), solving, checking and structured rows
-  pipeline  rows -> matched arms -> transfer; diversity comparison across sources
-"""
-from .core.lattice import Oracle, deletion, enumerate_lattice, minimum_support, necessary, quickxplain
-from .core.provenance import IncompleteProvenance, Provenance, logic_depth_provenance, provenance_chase
-
-_API = {"LOGICS", "GenerationError", "Problem", "analyze", "audit_premises", "generate", "rules", "summarize"}
+_OLD = "semforge"
+_NEW = "proofplant"
 
 
-def __getattr__(name):  # the public API, imported on first use (keeps `python -m semforge.certcheck` clean)
-    if name in _API:
-        from . import api
-        return getattr(api, name)
-    raise AttributeError(f"module 'semforge' has no attribute {name!r}")
+class _AliasLoader(importlib.abc.Loader):
+    def __init__(self, target_name: str):
+        self._target_name = target_name
+
+    def create_module(self, spec):
+        target = importlib.import_module(self._target_name)
+        sys.modules[spec.name] = target
+        return target
+
+    def exec_module(self, module):
+        pass
+
+
+class _AliasFinder(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == _OLD or fullname.startswith(f"{_OLD}."):
+            mapped = _NEW + fullname[len(_OLD):]
+            try:
+                real = importlib.util.find_spec(mapped)
+            except ModuleNotFoundError:
+                return None
+            if real is None:
+                return None
+            return importlib.machinery.ModuleSpec(
+                fullname,
+                _AliasLoader(mapped),
+                origin=real.origin,
+                is_package=real.submodule_search_locations is not None,
+            )
+        return None
+
+
+warnings.warn(
+    f"The '{_OLD}' package has been renamed to '{_NEW}'; update imports to '{_NEW}'.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
+if not any(isinstance(f, _AliasFinder) for f in sys.meta_path):
+    sys.meta_path.insert(0, _AliasFinder())
+
+_target = importlib.import_module(_NEW)
+sys.modules[__name__] = _target

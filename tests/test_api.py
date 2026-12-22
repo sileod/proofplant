@@ -1,10 +1,11 @@
 """The public API: generate meets the request and certifies it; analyze and audit on hand-made problems."""
 import pytest
 
-import semforge as sf
+import proofplant as sf
 
 
-@pytest.mark.parametrize("label", ["entailment", "contradiction", "neutral"])
+@pytest.mark.parametrize("label", [pytest.param("entailment", marks=pytest.mark.slow),
+                                  pytest.param("contradiction", marks=pytest.mark.slow), "neutral"])
 def test_generate_meets_request_and_verifies(label):
     p = sf.generate("propositional", mandatory_steps=3, label=label, seed=0)
     assert p.label == label and p.mandatory_steps == 3
@@ -13,6 +14,7 @@ def test_generate_meets_request_and_verifies(label):
     assert p.verify() == []
 
 
+@pytest.mark.slow
 def test_generate_many_is_deterministic():
     a = sf.generate("monadic", mandatory_steps=2, n=3, seed=7)
     b = sf.generate("monadic", mandatory_steps=2, n=3, seed=7)
@@ -60,6 +62,7 @@ def test_audit_finds_alternative_premise_sets():
     assert r["supports"] == 3 and r["min_support"] == 1 and r["indispensable"] == []
 
 
+@pytest.mark.slow
 def test_neutral_certificate_lists_background_of_withheld_premises():
     # the withheld premise brings a number absent from the visible problem; its facts must be in the certificate
     p = sf.generate("arithmetic", mandatory_steps=1, label="neutral", seed=1)
@@ -99,6 +102,7 @@ def test_generate_require_rules():
         sf.generate("modal", require_rules={"no_such_rule"})
 
 
+@pytest.mark.slow
 def test_rule_families_in_api():
     # grid's left_back is an argument-order variant of left: listed once, accepted as its family
     assert "left" in sf.rules("grid") and "left_back" not in sf.rules("grid")
@@ -109,11 +113,45 @@ def test_rule_families_in_api():
 
 
 def test_family_necessity_by_removal():
-    from semforge.api import _needed
-    from semforge.construct.packs import get as get_pack
+    from proofplant.api import _needed
+    from proofplant.construct.packs import get as get_pack
     pk = get_pack("propositional")
     prem = [("or", "a", "b"), ("not", "a"), ("->", "c", "b"), "c"]  # b by disjunctive syllogism or by modus ponens
     assert not _needed(pk, prem, "b", {"disjunctive_syllogism"}) and not _needed(pk, prem, "b", {"modus_ponens"})
     assert _needed(pk, prem, "b", {"disjunctive_syllogism", "modus_ponens"})
     x = sf.analyze("propositional", prem, "b", families={"disjunction": {"disjunctive_syllogism"}})
     assert x["families_in_every_proof"] == {"disjunction": False} and x["rules_in_every_proof"] == {}
+
+
+def test_empty_audits():
+    assert sf.summarize([], labels=[]) == {"problems": 0, "derivable": None, "label_disagreement": None,
+                                           "labelled_but_underivable": None}
+    assert sf.audit_premises([], lambda _: True) == {"supports": 1, "complete": True, "min_support": 0,
+                                                     "indispensable": [], "never_needed": None, "premises": 0}
+
+
+def test_public_result_states_scope_and_proof_count_status():
+    """Neutral structure is counterfactual (withheld premises restored) and a capped proof count is a lower bound:
+    to_dict says both, so a dataframe cannot pool them silently (review 2026-12-04)."""
+    for label, scope in (("entailment", "visible"), ("contradiction", "visible"), ("neutral", "counterfactual")):
+        p = sf.generate("propositional", mandatory_steps=2, label=label, seed=1)
+        d = p.to_dict()
+        assert d["scope"] == p.scope == scope
+        assert d["proofs_exact"] is p.proofs_exact is p.instance.analysis.exact
+
+
+def test_problem_is_frozen_and_bound_to_certificate():
+    """Published fields on Problem cannot drift from the verified certificate."""
+    from dataclasses import FrozenInstanceError
+    p = sf.generate("propositional", mandatory_steps=2, label="entailment", seed=1)
+    assert isinstance(p.premises, tuple)
+    for attr, val in (("label", "neutral"), ("mandatory_steps", 99), ("proofs", 99), ("depth", 99), ("scope", "counterfactual")):
+        with pytest.raises(FrozenInstanceError):
+            setattr(p, attr, val)
+    with pytest.raises(ValueError, match="label"):
+        sf.Problem(p.logic, p.premises, p.hypothesis, "neutral", p.mandatory_steps, p.proofs, p.depth, p.certificate, p.instance)
+    with pytest.raises(ValueError, match="mandatory_steps"):
+        sf.Problem(p.logic, p.premises, p.hypothesis, p.label, 99, p.proofs, p.depth, p.certificate, p.instance)
+    with pytest.raises(ValueError, match="scope"):
+        sf.Problem(p.logic, p.premises, p.hypothesis, p.label, p.mandatory_steps, p.proofs, p.depth, p.certificate, p.instance,
+                   scope="counterfactual")

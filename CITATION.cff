@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+title: "proofplant: a logical reasoning data generator with verified proofs"
+message: "If you use this software, please cite the paper."
+type: software
+authors:
+  - {family-names: Juran, given-names: Baptiste}
+  - {family-names: Kachler, given-names: Dimitri}
+  - {family-names: Sileo, given-names: Damien}
+license: Apache-2.0
+repository-code: "https://github.com/sileod/proofplant"
+keywords: [logical reasoning, synthetic data, data generator, large language models, benchmark, theorem proving]
+preferred-citation:
+  type: article
+  title: "Certify What You Plant: Shortcut-Free Proof Depth in Logical Reasoning Data"
+  authors:
+    - {family-names: Juran, given-names: Baptiste}
+    - {family-names: Kachler, given-names: Dimitri}
+    - {family-names: Sileo, given-names: Damien}
+  year: 2026
+  journal: "arXiv preprint arXiv:2611.33303"
+  url: "https://arxiv.org/abs/2611.33303"
