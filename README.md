@@ -1,7 +1,7 @@
 # ⚒️ proofplant: a logical reasoning data generator with verified proofs
 
 [![arXiv](https://img.shields.io/badge/arXiv-2611.33303-b31b1b.svg)](https://arxiv.org/abs/2611.33303)
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/sileod/proofplant/blob/main/LICENSE)
 
 **proofplant is a Python library that generates synthetic logical reasoning problems for language models, and audits
 existing reasoning benchmarks.** You choose the logic, the number of inference steps and the rules to exercise. You
